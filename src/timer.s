@@ -41,26 +41,27 @@ clear_bss:
 .equ divide, 0x16c
 
 reset_clock:
-    stmfd sp!, {r4, lr}
-    adr r4, clock_data
+    adr r1, clock_data
     mov r0, #0
-    str r0, [r4, #4]               // State: waiting.
-    str r0, [r4, #8]               // Accumulated active seconds.
-    str r0, [r4, #16]              // Fractional microseconds.
+    str r0, [r1, #4]               // State: waiting.
+    str r0, [r1, #8]               // Accumulated active seconds.
+    str r0, [r1, #16]              // Fractional microseconds.
+    b randomize
+
+first_frame:
+    adr r0, clock_data
+    ldr r0, [r0, #4]
+    cmp r0, #0
+    bne page_flip
+    stmfd sp!, {r4, lr}
+    bl page_flip
+    adr r4, clock_data
+    // Open the timer only after the first flip, outside level and song setup.
     ldr r0, [r4]
     cmp r0, #0
     blle timer_io_req
     str r0, [r4]
-    ldmfd sp!, {r4, lr}
-    b randomize
-
-first_frame:
-    stmfd sp!, {r4, lr}
-    bl page_flip
-    adr r4, clock_data
-    ldr r0, [r4, #4]
-    cmp r0, #0
-    bleq begin_segment
+    bl begin_segment
     ldmfd sp!, {r4, pc}
 
 toggle_pause:
