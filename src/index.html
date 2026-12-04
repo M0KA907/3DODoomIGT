@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3DO Doom IGT Patcher</title>
+<style>
+  :root { color-scheme: dark; --ink:#131310; --paper:#f3e8cd; --muted:#ad9e80; --accent:#edaf59; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100svh; display:grid; place-items:center; padding:clamp(1.15rem,5vw,4rem); color:var(--paper); background:radial-gradient(ellipse at 0 100%,#302317,transparent 68%),var(--ink); font-family:Georgia,serif; }
+  main { width:min(100%,54rem); padding-block:clamp(1rem,6vw,4rem); border-block:1px solid #5a4c36; }
+  header { margin-bottom:2rem; }
+  .system { display:block; color:var(--accent); text-transform:uppercase; letter-spacing:.19em; font:700 .78rem/1.3 ui-monospace,monospace; }
+  h1 { font-size:clamp(3.2rem,9vw,7.5rem); font-weight:400; letter-spacing:-.07em; line-height:.94; margin:.35rem 0 .8rem; }
+  p { margin:0; }
+  header p { color:var(--muted); font-size:clamp(1rem,2.5vw,1.25rem); line-height:1.45; }
+  .drop { display:grid; place-items:center; gap:.65rem; text-align:center; min-height:15rem; padding:1.8rem 1rem; border:1px dashed #95805f; background:#211c15; transition:background .2s,border-color .2s; }
+  .drop[data-hover=true] { border-color:var(--accent); background:#362818; }
+  .drop strong { font-size:clamp(1.3rem,4vw,2rem); font-weight:400; }
+  .drop small { color:var(--muted); font: .78rem/1.6 ui-monospace,monospace; }
+  button, a.download { font:700 .85rem/1.3 ui-monospace,monospace; padding:.7rem 1rem; color:var(--ink); background:var(--accent); border:1px solid transparent; cursor:pointer; text-decoration:none; }
+  button:disabled { opacity:.55; cursor:wait; }
+  button:focus-visible, a:focus-visible { outline:2px solid var(--paper); outline-offset:4px; }
+  #status { min-height:1.4rem; margin-top:1rem; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
+  #status[data-error=true] { color:#ffb2a1; }
+  .download { display:inline-block; margin-top:.65rem; }
+  [hidden] { display:none!important; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none!important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="system">3DO disc patcher</span>
+    <h1>Doom IGT</h1>
+    <p>Add an in-game timer to each level’s results screen.</p>
+  </header>
+  <section class="drop" id="drop" aria-label="Retail disc image">
+    <strong>Drop your Doom disc here</strong>
+    <button type="button" id="choose">Choose a file</button>
+    <small>Original Doom (USA, Japan) · ISO or BIN</small>
+    <input id="file" type="file" accept=".iso,.bin" hidden>
+  </section>
+  <noscript><p>Enable JavaScript to use the patcher.</p></noscript>
+  <p id="status" role="status" aria-live="polite"></p>
+  <a class="download" id="download" download="Doom (3DO) - IGT.iso" hidden>Save signed ISO</a>
+</main>
+<script>
+  const drop = document.querySelector('#drop');
+  const choose = document.querySelector('#choose');
+  const input = document.querySelector('#file');
+  const status = document.querySelector('#status');
+  const download = document.querySelector('#download');
+  let running = false;
+  let result;
+
+  choose.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => {
+    patch(input.files[0]);
+    input.value = '';
+  });
+
+  window.addEventListener('dragover', event => event.preventDefault());
+  window.addEventListener('drop', event => {
+    event.preventDefault();
+    drop.dataset.hover = 'false';
+    if (event.dataTransfer.files.length > 1) {
+      if (!running) show('Choose one disc image at a time.', true);
+      return;
+    }
+    patch(event.dataTransfer.files[0]);
+  });
+  drop.addEventListener('dragover', () => { if (!running) drop.dataset.hover = 'true'; });
+  drop.addEventListener('dragleave', event => {
+    if (!drop.contains(event.relatedTarget)) drop.dataset.hover = 'false';
+  });
+
+  function show(text, error = false) {
+    status.textContent = text;
+    status.dataset.error = error;
+  }
+
+  async function patch(file) {
+    if (!file || running) return;
+    running = true;
+    choose.disabled = true;
+    download.hidden = true;
+    if (result) URL.revokeObjectURL(result);
+    result = undefined;
+    show('Checking the retail image, then patching and signing…');
+    try {
+      const reply = await fetch(location.pathname, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Local-Patch': '1' },
+        body: file
+      });
+      if (!reply.ok) throw new Error(await reply.text());
+      result = URL.createObjectURL(await reply.blob());
+      download.href = result;
+      download.hidden = false;
+      show('Signed ISO ready. Disc verification passed.');
+      download.click();
+    } catch (error) {
+      show(error.message || 'The patch could not be applied.', true);
+    } finally {
+      running = false;
+      choose.disabled = false;
+    }
+  }
+</script>
+</body>
+</html>
